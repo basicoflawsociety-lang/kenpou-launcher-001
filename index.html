@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <title>憲法講義起動ターミナル | Interactive Lecture Launcher 2026</title>
+    <style>
+        :root {
+            --main-color: #ff9900; --accent-color: #00ffff; --bg-color: #030303; --warn-color: #ff3300;
+            --magi-bg-color: #080808;
+            --font-family: 'Courier New', 'DotGothic16', 'MS Gothic', monospace;
+        }
+        body { background: var(--bg-color); color: #fff; font-family: var(--font-family); display: flex; height: 100vh; margin: 0; overflow: hidden; }
+        
+        /* 全体背景演出：CRTスキャンライン */
+        body::after { 
+            content: ""; position: absolute; top: 0; left: 0; width: 100%; height: 100%; 
+            background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.25) 50%), linear-gradient(90deg, rgba(255, 0, 0, 0.05), rgba(0, 255, 0, 0.02), rgba(0, 0, 255, 0.05)); 
+            background-size: 100% 3px, 5px 100%; pointer-events: none; z-index: 100; 
+        }
+
+        #bg-matrix { position: absolute; top: 0; left: 0; width: 100%; height: 100%; color: rgba(255, 153, 0, 0.03); font-size: 0.7rem; overflow: hidden; z-index: 0; pointer-events: none; }
+
+        /* 起動モーダル */
+        #boot-modal { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: #000; z-index: 2000; display: flex; justify-content: center; align-items: center; flex-direction: column; }
+        .boot-frame { border: 2px solid var(--main-color); padding: 50px; text-align: center; box-shadow: 0 0 30px var(--main-color); background: rgba(255, 153, 0, 0.05); }
+        .boot-title { font-size: 1.8rem; color: var(--main-color); margin-bottom: 30px; letter-spacing: 2px; font-weight: bold; line-height: 1.4; }
+        .boot-btn { background: var(--main-color); color: #000; border: none; padding: 18px 50px; font-family: var(--font-family); font-weight: bold; cursor: pointer; font-size: 1.3rem; transition: 0.3s; }
+        .boot-btn:hover { box-shadow: 0 0 25px var(--main-color); transform: scale(1.1); }
+
+        /* 左パネル：指令部 */
+        #side-panel { width: 25%; border-right: 3px double var(--main-color); padding: 25px; background: rgba(0,0,0,0.95); z-index: 10; display: flex; flex-direction: column; box-sizing: border-box; }
+        .magi-label { font-size: 1.5rem; color: var(--main-color); border-bottom: 2px solid var(--main-color); margin-bottom: 10px; font-weight: bold; }
+        .system-logs { font-size: 0.75rem; color: var(--main-color); line-height: 1.8; margin-bottom: 30px; padding: 12px; border: 1px solid rgba(255,153,0,0.3); background: rgba(255,153,0,0.05); }
+        .info-box { border: 1px solid var(--accent-color); padding: 15px; background: rgba(0,255,255,0.05); position: relative; margin-bottom: 25px; font-size: 0.85rem; line-height: 1.6; color: var(--accent-color); }
+        .info-box::before { content: attr(data-label); position: absolute; top: -11px; left: 10px; background: var(--bg-color); padding: 0 5px; color: var(--accent-color); font-weight: bold; font-size: 0.75rem; }
+        #notes-display { color: var(--warn-color); border-color: var(--warn-color); background: rgba(255, 51, 0, 0.1); }
+        #notes-display::before { color: var(--warn-color); }
+
+        /* 右エリア：最強MAGIランチャー */
+        #launcher-container { width: 75%; height: 100%; display: flex; position: relative; background-color: var(--magi-bg-color); overflow: hidden; }
+        #launcher-container::after { content: "MAGI"; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); font-size: 25rem; font-weight: bold; color: rgba(255,153,0,0.015); z-index: 2; pointer-events: none; }
+
+        #launcher-grid { width: 100%; height: 100%; padding: 50px; display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 35px; overflow-y: auto; z-index: 10; align-content: start; position: relative; }
+        
+        .node { position: relative; width: 170px; height: 190px; background: rgba(10, 10, 10, 0.9); clip-path: polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%); display: flex; flex-direction: column; align-items: center; justify-content: center; border: 2px solid rgba(255,153,0,0.5); cursor: pointer; transition: 0.4s ease; text-align: center; padding: 15px; box-sizing: border-box; }
+        .node:hover { background: rgba(255, 153, 0, 0.4); transform: scale(1.1); box-shadow: 0 0 35px var(--main-color); }
+        .node-id { font-size: 1.3rem; color: var(--main-color); font-weight: bold; z-index: 10; }
+        .node-label { font-size: 0.85rem; margin-top: 5px; color: #fff; font-weight: bold; z-index: 10; }
+
+        /* 解析モーダル */
+        #modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.97); z-index: 1000; justify-content: center; align-items: center; }
+        .modal-content { width: 97%; height: 93vh; border: 3px solid var(--main-color); background: #000; display: flex; flex-direction: column; padding: 25px; box-sizing: border-box; box-shadow: 0 0 60px rgba(255,153,0,0.6); }
+        .modal-header { font-size: 1.6rem; color: var(--main-color); border-bottom: 2px solid var(--main-color); padding-bottom: 12px; margin-bottom: 20px; font-weight: bold; }
+        .split-view { display: flex; flex: 1; gap: 25px; overflow: hidden; }
+        .control-pane { flex: 1; display: flex; flex-direction: column; background: rgba(255,153,0,0.04); padding: 30px; border: 1px solid rgba(255,153,0,0.3); }
+        .desc-area { flex: 1; font-size: 1.05rem; line-height: 1.9; white-space: pre-wrap; overflow-y: auto; color: #f0f0f0; margin-bottom: 30px; }
+        .pdf-pane { flex: 2.3; border: 2px solid var(--accent-color); background: #0a0a0a; }
+        iframe { width: 100%; height: 100%; border: none; }
+        .btn-action { background: var(--main-color); color: #000; font-weight: bold; padding: 20px; border: none; cursor: pointer; font-family: inherit; font-size: 1.3rem; }
+        .btn-cancel { background: none; color: #666; border: none; padding: 12px; cursor: pointer; font-size: 0.9rem; }
+
+        @keyframes matrix-move { 0% { transform: translateY(-100px); } 100% { transform: translateY(100vh); } }
+    </style>
+</head>
+<body>
+
+    <div id="boot-modal">
+        <div class="boot-frame">
+            <div class="boot-title">The Constitution of Japan<br>Interactive Lecture Launcher 2026</div>
+            <button class="boot-btn" onclick="startSystem()">システム起動：接続開始</button>
+        </div>
+    </div>
+
+    <div id="bg-matrix"></div>
+
+    <div id="side-panel">
+        <div class="magi-label">MAGI：憲法解析システム</div>
+        <div class="system-logs">
+            [管理] 憲法による権力統制：有効<br>
+            [工程] 基本的人権保護プロセス：正常<br>
+            [警告] 遡及処罰の禁止（法の不遡及）<br>
+            [記録] 権力は腐敗する。絶対的権力は絶対的に腐敗する。
+        </div>
+        <div id="mission-display" class="info-box" data-label="現在の任務">信号待機中...</div>
+        <div id="notes-display" class="info-box" data-label="システム特記事項">オフライン</div>
+    </div>
+    
+    <div id="launcher-container">
+        <div id="launcher-grid"></div>
+    </div>
+
+    <div id="modal">
+        <div class="modal-content">
+            <div id="m-title" class="modal-header">論点タイトル</div>
+            <div class="split-view">
+                <div class="control-pane">
+                    <div id="m-body" class="desc-area">解析中...</div>
+                    <button id="m-launch" class="btn-action">▶ 演習シミュレーション開始</button>
+                    <button onclick="closeModal()" class="btn-cancel">[ 解析中断 ]</button>
+                </div>
+                <div class="pdf-pane">
+                    <iframe id="m-pdf" src=""></iframe>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ★ここにGASの最新URL（.../exec）を貼り付けてください
+        const API_URL = "https://script.google.com/macros/s/AKfycbxPvROvMGPj_Q7E7AKSCbePqtX9bk_BxGW6h93QJLPGtSjdbASgVjMIIj69R7wu_NSI/exec"; 
+        
+        let masterData = {};
+
+        function startSystem() {
+            document.getElementById('boot-modal').style.display = 'none';
+            loadDataByJSONP(); // 通信開始
+        }
+
+        // CORSを回避するためのJSONP通信プロトコル
+        function loadDataByJSONP() {
+            const script = document.createElement('script');
+            // callback関数名を指定してGASにリクエスト
+            script.src = `${API_URL}?callback=handleResponse`;
+            document.body.appendChild(script);
+            document.getElementById('mission-display').innerText = "MAGIデータ同期開始...";
+        }
+
+        // GASからのレスポンスを受け取る関数
+        window.handleResponse = function(data) {
+            document.getElementById('mission-display').innerText = data.globalMission;
+            document.getElementById('notes-display').innerText = data.specialNotes;
+
+            masterData = data.modules;
+            const grid = document.getElementById('launcher-grid');
+            grid.innerHTML = ""; 
+
+            Object.keys(masterData).forEach(id => {
+                const item = masterData[id];
+                const node = document.createElement('div');
+                node.className = "node";
+                node.onclick = () => openBriefing(id);
+                node.innerHTML = `<div class="node-id">${id}</div><div class="node-label">${item.title}</div>`;
+                grid.appendChild(node);
+            });
+            console.log("MAGI: Synchronization Complete.");
+        };
+
+        function openBriefing(id) {
+            const item = masterData[id];
+            document.getElementById('m-title').innerText = item.title;
+            document.getElementById('m-body').innerText = item.desc;
+            
+            const pdfFrame = document.getElementById('m-pdf');
+            if (item.pdf) {
+                pdfFrame.src = item.pdf.replace('/view?usp=sharing', '/preview').replace('/view', '/preview');
+            } else {
+                pdfFrame.src = "about:blank";
+            }
+
+            document.getElementById('m-launch').onclick = () => {
+                if(item.url) window.open(item.url, '_blank');
+            };
+            document.getElementById('modal').style.display = 'flex';
+        }
+
+        function closeModal() {
+            document.getElementById('m-pdf').src = ""; 
+            document.getElementById('modal').style.display = 'none';
+        }
+        
+        for(let i=0; i<25; i++){
+            let d = document.createElement('div');
+            d.style.cssText = `position:absolute; left:${Math.random()*100}%; top:${Math.random()*100}%; animation:matrix-move ${8+Math.random()*12}s linear infinite; opacity:0.1;`;
+            d.innerText = "第" + (Math.floor(Math.random()*103)+1) + "条";
+            document.getElementById('bg-matrix').appendChild(d);
+        }
+    </script>
+</body>
+</html>
